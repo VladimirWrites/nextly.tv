@@ -301,7 +301,18 @@ export function completion(show, meta, opts = {}) {
   const seasons = new Map();
   for (const se of (meta && meta.seasons) || []) {
     const p = seasonProgress(show, se, opts);
-    seasons.set(se.n, p.aired > 0 && p.watched >= p.aired);
+    /* Against the whole season, not against what has aired so far.
+     *
+     * Measured against the aired count, watching the latest episode of a season that is still
+     * going out announced "Season 2 done." with confetti, while episodes 9 and 10 were dated
+     * for the following fortnight. Caught up is not finished, and the app has a word for each:
+     * the card already says caught up, and this is the other one.
+     *
+     * The series half of this snapshot has always required the show to have ended, so it never
+     * had the fault. The seasons half does now too, by the only means a season has: a season is
+     * over when there is nothing left in it, which includes what the catalogue has dated and
+     * not yet shown. */
+    seasons.set(se.n, p.total > 0 && p.watched >= p.total);
   }
   const p = showProgress(show, meta, opts);
   return { seasons, series: p.done, pass: p.pass };

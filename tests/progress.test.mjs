@@ -293,6 +293,35 @@ test("starting a rewatch is not a finish, even though every season resets at onc
   assert.deepEqual(newlyFinished(before, after), { seasons: [], series: false });
 });
 
+/* The reported fault: a season still going out, where everything shown so far has been
+   watched. That is caught up, which the app says elsewhere, and it is not a finish. */
+test("a season with episodes still to air is not finished by catching up on it", () => {
+  const meta = {
+    status: "Running",
+    seasons: [{ n: 1, episodes: [
+      { e: 1, air: "2020-01-01" }, { e: 2, air: "2020-01-08" },
+      { e: 3, air: "2099-01-01" }, { e: 4, air: "2099-01-08" },
+    ] }],
+  };
+  const before = completion(withMarks(["1x1"]), meta, at);
+  const after = completion(withMarks(["1x1", "1x2"]), meta, at);
+  assert.equal(after.seasons.get(1), false);
+  assert.deepEqual(newlyFinished(before, after), { seasons: [], series: false });
+});
+
+test("that same season is finished once the rest has aired and been watched", () => {
+  const meta = {
+    status: "Running",
+    seasons: [{ n: 1, episodes: [
+      { e: 1, air: "2020-01-01" }, { e: 2, air: "2020-01-08" },
+      { e: 3, air: "2020-01-15" }, { e: 4, air: "2020-01-22" },
+    ] }],
+  };
+  const before = completion(withMarks(["1x1", "1x2", "1x3"]), meta, at);
+  const after = completion(withMarks(["1x1", "1x2", "1x3", "1x4"]), meta, at);
+  assert.deepEqual(newlyFinished(before, after), { seasons: [1], series: false });
+});
+
 test("a season with nothing aired yet is not finished by having no marks", () => {
   const meta = { status: "Ended", seasons: [{ n: 9, episodes: [{ e: 1, air: "2099-01-01" }] }] };
   const snap = completion(showFixture([]), meta, at);
