@@ -120,12 +120,32 @@ export async function clearAll() {
    4: the per-episode air instant, so the schedule can tell the time. */
 export const SHAPE = 4;
 
+/* Whether to ask the catalogue for this record again, given what its own feed of recent
+   changes says — or nothing, where the catalogue offers no such feed.
+ *
+ * The shape comes first, before the feed is consulted at all. The feed answers exactly one
+ * question, "did this show change upstream", and a record missing a field this app has since
+ * started carrying is not a change upstream: the catalogue's record never moved. A show the
+ * feed knew about and reported as unchanged used to fall straight through to false and was
+ * never refetched, however far behind its shape had fallen — so a new field reached only the
+ * shows that happened to change in the following week, and the rest never at all. */
+export function wantsRefetch(meta, at, { known = false, upstreamAt = null, now = Date.now() } = {}) {
+  if (wrongShape(meta)) return true;
+  if (!known) return isStale(meta, at, now);
+  return upstreamAt ? upstreamAt > at : false;
+}
+
 // How stale a cached show may be before it's worth refetching. A finished show never gains
 // episodes, so it's checked rarely; a running one can gain an episode any week.
 const DAY = 86_400_000;
+/* A record written before a field existed is incomplete rather than out of date, and no
+   upstream feed will ever report that as a change: the catalogue's own record did not move.
+   So this is asked separately from staleness, by every path that decides what to refetch. */
+export const wrongShape = (meta) => !meta || (meta.shape || 0) < SHAPE;
+
 export function isStale(meta, at, now = Date.now()) {
   if (!meta || !at) return true;
-  if ((meta.shape || 0) < SHAPE) return true;      // written before a field it should carry
+  if (wrongShape(meta)) return true;               // written before a field it should carry
   const ended = /ended|canceled|cancelled/i.test(meta.status || "");
   return now - at > (ended ? 30 * DAY : DAY);
 }

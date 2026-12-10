@@ -270,7 +270,13 @@ export function indexLetter(name) {
 export function releasedYet(m, today = new Date()) {
   const day = String((m && m.released) || "").slice(0, 10);
   if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
-    return day <= today.toISOString().slice(0, 10);
+    /* The viewer's date, not UTC's. Read in UTC this was generous to anyone east of it and
+       mean to everyone west: an evening in Los Angeles is already tomorrow in UTC, so a film
+       out tomorrow read as released, while a morning in Auckland is still yesterday, so one
+       out today read as unreleased — which is the mistake this comment says not to make. */
+    const pad = (n) => String(n).padStart(2, "0");
+    const here = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    return day <= here;
   }
   const year = +(m && m.year) || 0;
   return !year || year <= today.getFullYear();

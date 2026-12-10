@@ -91,10 +91,14 @@ function queueMore(queue, total) {
 // screen with an empty state — the schedule underneath is the actual answer.
 function caughtUpNote(soon) {
   const next = soon.rows[0];
+  // The hour belongs here more than anywhere: this is the line somebody reads to find out
+  // whether there is anything on tonight.
+  const clock = Number.isFinite(next.ep.airAt) ? fmtClock(next.ep.airAt) : "";
+  const when = clock ? `${whenPhrase(next.inDays)} at ${clock}` : whenPhrase(next.inDays);
   return h("div.panel.vt", { style: { "--vt": "caught-up" } }, [
     h("div.t-title", { text: "You're all caught up" }),
     h("p.t-dim", { style: { marginTop: "6px", fontSize: "14px" },
-      text: `${next.show.name} is next, ${whenPhrase(next.inDays)}.` }),
+      text: `${next.show.name} is next, ${when}.` }),
   ]);
 }
 

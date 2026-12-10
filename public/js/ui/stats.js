@@ -12,7 +12,7 @@ import { h, mount, svg, ICON } from "./dom.js";
 import { state } from "../domain/store.js";
 import { watchStats, primeHour, SINCE, dayKey } from "../domain/stats.js";
 import { fmtDuration } from "../domain/constants.js";
-import { fmtDate } from "../domain/dates.js";
+import { fmtDate, localDay } from "../domain/dates.js";
 import * as cache from "../io/cache.js";
 import { empty } from "./upnext.js";
 
@@ -319,7 +319,10 @@ function records(s) {
       note: s.streak.current > 1 ? `${s.streak.current} days and counting` : `ended ${fmtDate(s.streak.bestEnded)}` } : null,
     s.biggest ? { k: "Biggest day", v: `${s.biggest.count} episodes`,
       note: `${fmtDate(s.biggest.day)} — ${s.biggest.shows.slice(0, 2).join(", ")}` } : null,
-    s.first ? { k: "First mark", v: fmtDate(new Date(s.first).toISOString().slice(0, 10)),
+    /* On the viewer's clock, like every other day on this screen. Read in UTC, a mark made at
+       eight in the evening in Chicago was reported as the next day — and the heatmap beside it,
+       which buckets by local date, said otherwise. */
+    s.first ? { k: "First mark", v: fmtDate(localDay(s.first)),
       note: `${Math.max(1, Math.round((Date.now() - s.first) / DAY))} days ago` } : null,
   ].filter(Boolean);
   if (!rows.length) return null;

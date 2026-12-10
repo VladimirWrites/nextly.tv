@@ -21,7 +21,14 @@ const fresh = () => ({ shows: [{ id: "tvmaze:1", name: "Imported", entries: [
   { id: "1x4", m: IMPORT_DAY },
 ]}]});
 
-const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+/* Watch dates are written as an evening on the viewer's own clock, so they have to be read
+   back on it too. Read in UTC, eight in the evening anywhere west of Greenwich is the next
+   day, and these tests failed in Los Angeles while the code they test was right. */
+const pad = (n) => String(n).padStart(2, "0");
+const dayOf = (t) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 test("as it aired: each episode on the evening it went out", () => {
   const st = fresh();

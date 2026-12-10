@@ -185,13 +185,30 @@ async function hydrateOnce() {
   const changed = due ? (await staleFromCatalogue(cached)).filter(upNextNeeds) : [];
   if (due) noteSweep();
 
-  const total = byNeed.length + changed.length;
+  /* Records written before a field this app now carries, which is a different question from
+     anything above and is subject to none of the same limits.
+   *
+   * Not behind the half-hour sweep: that timer exists to keep the app from asking the
+   * catalogue what changed every time it opens, and this asks the catalogue nothing — the
+   * answer is already held. Not narrowed to Up next either: a field missing from a paused
+   * show is just as missing. And no amount of waiting fills it in, which is the whole reason
+   * the shape number exists.
+
+     It costs one pass, once, after a release that adds a field. */
+  const behind = cached
+    .filter((sh) => cache.wrongShape(cache.getMeta(sh.id)))
+    .sort((a, b) => (a.st === "active" ? 0 : 1) - (b.st === "active" ? 0 : 1));
+
+  const seen = new Set(behind.map((sh) => sh.id));
+  const refresh = [...behind, ...changed.filter((sh) => !seen.has(sh.id))];
+
+  const total = byNeed.length + refresh.length;
   let done = 0;
   const step = () => setProgress(++done, total);
   if (total) setProgress(0, total);
 
   await pool(byNeed, (sh) => ensureRecord(sh).finally(step));
-  await pool(changed, (sh) => ensureRecord(sh, { force: true }).finally(step));
+  await pool(refresh, (sh) => ensureRecord(sh, { force: true }).finally(step));
 
   setProgress(total, total);
   repaint();
@@ -209,12 +226,15 @@ async function staleFromCatalogue(cached) {
   const updates = new Map();
   await Promise.all(sources.map(async (src) => updates.set(src, await meta.updatedSince(src, "week"))));
 
+  /* The rule itself lives in the cache, next to the shape number it turns on, and is pure so
+     it can be tested without a catalogue. A movie is never in a series feed, so it is asked as
+     though no feed existed. */
   return cached.filter((sh) => {
-    if (isMovie(sh)) return cache.isStale(cache.getMeta(sh.id), cache.fetchedAt(sh.id));
-    const changed = updates.get(sh.src);
-    if (!changed) return cache.isStale(cache.getMeta(sh.id), cache.fetchedAt(sh.id));
-    const upstream = changed.get(String(sh.ref));
-    return upstream ? upstream > cache.fetchedAt(sh.id) : false;
+    const changed = isMovie(sh) ? null : updates.get(sh.src);
+    return cache.wantsRefetch(cache.getMeta(sh.id), cache.fetchedAt(sh.id), {
+      known: !!changed,
+      upstreamAt: changed ? changed.get(String(sh.ref)) : null,
+    });
   });
 }
 
