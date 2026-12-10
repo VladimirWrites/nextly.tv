@@ -39,26 +39,57 @@ export function presetSearch(q) {
   forgetRows();
 }
 
-export function renderSearch(root, { go, top }) {
-  /* Whether the box has the caret right now, read before anything is replaced. Every render
-     builds a new input, so focus is not inherited — it has to be put back deliberately, and
-     the only way to know whether it belongs there is to look before the old one is gone. */
-  const wasFocused = !!(document.activeElement && document.activeElement.classList
-    && document.activeElement.classList.contains("lib-search"));
+/* The toolbar's three nodes, built once and kept.
+ *
+ * A render used to build a new input and hand it to the toolbar, which meant the element the
+ * caret was in got thrown away several times while a title was being typed: once when the
+ * debounce fired, once when the answer came back. Focus was put back deliberately, but the
+ * caret went to the end of the value, because that is all the old code knew how to aim at. So
+ * going back into "Weak up dead man" to fix the first word moved the caret to the end of the
+ * line as soon as the next render landed, and the correction was typed into the wrong place.
+ *
+ * Replacing an element also blurs it, and a blur mid-word is not only a caret: it closes a
+ * phone keyboard and abandons whatever an input method was in the middle of composing.
+ *
+ * So the field is the same element for the life of the screen. Its handlers are reassigned on
+ * every render, since they close over the render's own root and route helpers, but the node
+ * itself — and the selection inside it — is never touched. The library screen has always
+ * worked this way; this is the search screen catching up with it. */
+let field = null;
+let openBtn = null;
+let closeBtn = null;
 
-  const input = h("input.field.lib-search", {
-    type: "search",
-    value: query,
-    placeholder: "Search for a show",
-    "aria-label": "Search for a show",
-    autocomplete: "off",
-    oninput: (e) => {
-      query = e.target.value;
-      clearTimeout(timer);
-      // Debounced so typing a title is one request, not one per keystroke.
-      timer = setTimeout(() => run(root, go, top), 320);
-    },
-  });
+function theField(root, go, top) {
+  if (!field) {
+    field = h("input.field.lib-search", {
+      type: "search",
+      placeholder: "Search for a show",
+      "aria-label": "Search for a show",
+      autocomplete: "off",
+    });
+  }
+  field.oninput = (e) => {
+    query = e.target.value;
+    clearTimeout(timer);
+    // Debounced so typing a title is one request, not one per keystroke.
+    timer = setTimeout(() => run(root, go, top), 320);
+  };
+  /* Only when it differs. Assigning value at all drops the selection to the end of the text,
+     so writing the same string back over itself is the caret jump by another road. */
+  if (field.value !== query) field.value = query;
+  return field;
+}
+
+export function renderSearch(root, { go, top }) {
+  /* Read before anything moves. Reusing the field means the restore at the bottom normally has
+     nothing to do, but a caller that paints the box into a body rather than the toolbar still
+     detaches it, and then the caret has to be put back where it was. */
+  const wasFocused = !!field && document.activeElement === field;
+  const at = wasFocused
+    ? { start: field.selectionStart, end: field.selectionEnd, dir: field.selectionDirection || "none" }
+    : null;
+
+  const input = theField(root, go, top);
 
   /* The field lives in the toolbar, behind an icon, exactly as the library's does. Tapping
      the icon costs no more than tapping into an open field would, and it buys back the screen's
@@ -66,35 +97,41 @@ export function renderSearch(root, { go, top }) {
 
      No heading below it either: a search box explains itself, and a label above it only pushes
      the discovery rows further down. */
-  const openBtn = h("button.btn.lib-btn", {
-    type: "button",
-    "aria-label": "Search for a show",
-    onclick: () => {
-      open = true;
-      renderSearch(root, { go, top });
-      const field = document.querySelector(".topbar .lib-search");
-      if (field) field.focus();
-    },
-  }, [svg(ICON.search, "lib-btn-icon")]);
+  if (!openBtn) {
+    openBtn = h("button.btn.lib-btn", {
+      type: "button",
+      "aria-label": "Search for a show",
+    }, [svg(ICON.search, "lib-btn-icon")]);
+  }
+  openBtn.onclick = () => {
+    open = true;
+    renderSearch(root, { go, top });
+    field.focus();
+  };
 
-  const closeBtn = h("button.btn.lib-btn", {
-    type: "button",
-    "aria-label": "Close search",
-    onclick: () => {
-      open = false;
-      query = "";
-      results = [];
-      status = "idle";
-      forgetRows();
-      renderSearch(root, { go, top });
-    },
-  }, [svg(ICON.x, "lib-btn-icon")]);
+  if (!closeBtn) {
+    closeBtn = h("button.btn.lib-btn", {
+      type: "button",
+      "aria-label": "Close search",
+    }, [svg(ICON.x, "lib-btn-icon")]);
+  }
+  closeBtn.onclick = () => {
+    open = false;
+    query = "";
+    results = [];
+    status = "idle";
+    forgetRows();
+    renderSearch(root, { go, top });
+  };
 
   const showing = open || !!query;
   if (top) {
     top.bar.classList.add("has-actions");
     top.bar.classList.toggle("is-searching", showing);
-    top.actions.replaceChildren(...(showing ? [input, closeBtn] : [openBtn]));
+    /* Only when the slot does not already hold exactly this. replaceChildren takes every child
+       out before putting any back, so handing it the field it is already holding would blur
+       the field — which is the thing being avoided. */
+    fill(top.actions, showing ? [input, closeBtn] : [openBtn]);
   }
 
   mount(root, top ? null : h("div.search-bar", [input]), body(root, go));
@@ -102,14 +139,30 @@ export function renderSearch(root, { go, top }) {
   // A query arriving from a share has had no keystroke to debounce, so it starts here.
   if (status === "loading" && !results.length && query.trim() && !inFlight) run(root, go, top);
 
-  /* Keep focus and caret across re-renders, so a repaint mid-typing isn't felt — and equally
-     when the box has just been emptied. The field's own clear button hands back an empty value,
-     which used to mean the render that followed had no reason to focus anything and the
-     keyboard went away mid-search. */
+  /* Focus, and the caret where it was rather than at the end — and equally when the box has
+     just been emptied. The field's own clear button hands back an empty value, which used to
+     mean the render that followed had no reason to focus anything and the keyboard went away
+     mid-search. */
   if (showing && document.activeElement !== input && (wasFocused || query)) {
     input.focus();
-    input.setSelectionRange(query.length, query.length);
+    const max = input.value.length;
+    input.setSelectionRange(
+      at ? Math.min(at.start, max) : max,
+      at ? Math.min(at.end, max) : max,
+      at ? at.dir : "none",
+    );
   }
+}
+
+// Children into a slot, left alone when they are already the children it has.
+function fill(slot, want) {
+  const have = slot.childNodes;
+  if (have.length === want.length) {
+    let same = true;
+    for (let i = 0; i < want.length; i++) if (have[i] !== want[i]) { same = false; break; }
+    if (same) return;
+  }
+  slot.replaceChildren(...want);
 }
 
 function body(root, go) {
