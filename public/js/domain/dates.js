@@ -145,6 +145,24 @@ export function fmtDay(d) {
   return `${WEEKDAYS[dt.getUTCDay()]} ${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}`;
 }
 
+/* When an episode went out, or goes out, as one phrase.
+ *
+ * Where the catalogue knows the hour, the day is read off the same instant as the time, so the
+ * two cannot disagree: nine on a Thursday night in New York is Friday morning in Belgrade, and
+ * "Thu 10 Dec at 03:00" would be two facts taken from two different clocks. Where it knows
+ * only the date, the phrase is what it has always been.
+ *
+ * `aired` is passed in rather than worked out here, so the wording agrees with whether the
+ * episode can be ticked off — that question is settled by the calendar date everywhere in this
+ * app, and a page that says "Airs Friday" beside a tick box is worse than a coarse phrase. */
+export function airPhrase(air, airAt, aired) {
+  if (!air) return "No date yet";
+  const exact = Number.isFinite(airAt);
+  const day = exact ? localDay(airAt) : air;
+  const at = exact ? ` at ${fmtClock(airAt)}` : "";
+  return aired ? `${fmtDate(day)}${at}` : `Airs ${fmtDay(day)}${at}`;
+}
+
 export const yearOf = (d) => {
   const m = /^(\d{4})/.exec(d || "");
   return m ? +m[1] : null;

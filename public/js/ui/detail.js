@@ -15,7 +15,7 @@ import { shareButton } from "./share-button.js";
 import { anonBar, canGoBack } from "./anon.js";
 import { seasonProgress, levelMap, passOf } from "../domain/progress.js";
 import { epKey, epCode, fmtScore, fmtDuration, airsLabel, portableKey} from "../domain/constants.js";
-import { fmtDate, fmtDay, seasonYears, hasAired, isUpcoming } from "../domain/dates.js";
+import { fmtDate, airPhrase, seasonYears, hasAired, isUpcoming } from "../domain/dates.js";
 import { avgScore, bestScored, scoredCount } from "../domain/scores.js";
 import { chartInto, chartCaption } from "./chart.js";
 import * as cache from "../io/cache.js";
@@ -250,7 +250,7 @@ export function renderEpisode(root, arg, { go, back, top, repaint }) {
   const watched = show ? level >= passOf(show) : false;
 
   const facts = [
-    ep.air ? (aired ? fmtDate(ep.air) : `Airs ${fmtDay(ep.air)}`) : "No date yet",
+    airPhrase(ep.air, ep.airAt, aired),
     ep.runtime ? fmtDuration(ep.runtime) : null,
     ep.special ? "Special" : null,
   ].filter(Boolean);

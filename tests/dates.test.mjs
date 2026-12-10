@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { airMs, hasAired, daysUntil, localDay, relTime, fmtDate, yearOf, DAY_MS } from "../public/js/domain/dates.js";
+import { airMs, hasAired, daysUntil, localDay, airPhrase, relTime, fmtDate, yearOf, DAY_MS } from "../public/js/domain/dates.js";
 
 const NOW = Date.UTC(2024, 5, 15);
 
@@ -69,4 +69,25 @@ test("fmtDate renders a readable date and tolerates junk", () => {
 test("yearOf pulls the year out of an air date", () => {
   assert.equal(yearOf("2008-01-20"), 2008);
   assert.equal(yearOf(null), null);
+});
+
+/* ---- the airing, in one phrase ---- */
+
+test("with only a date, the phrase is the date", () => {
+  assert.equal(airPhrase("2026-12-11", null, false), "Airs Fri 11 Dec");
+  assert.equal(airPhrase("2026-12-11", null, true), "11 Dec 2026");
+  assert.equal(airPhrase(null, null, false), "No date yet");
+  assert.equal(airPhrase("", 123, true), "No date yet", "an instant with no date behind it says nothing");
+});
+
+test("with an hour, the day and the hour come off the same clock", () => {
+  // Built from local parts, so the assertion holds wherever the suite runs. The network's date
+  // is deliberately the day before: that is the case the phrase exists to keep honest.
+  const airAt = new Date(2026, 11, 11, 3, 0).getTime();
+  const said = airPhrase("2026-12-10", airAt, false);
+  assert.ok(said.startsWith("Airs Fri 11 Dec at "), `the reader's Friday, not the network's Thursday: ${said}`);
+  assert.ok(/\d/.test(said.split(" at ")[1]), "and a time of day after it");
+
+  const past = airPhrase("2026-12-10", airAt, true);
+  assert.ok(past.startsWith("11 Dec 2026 at "), past);
 });
