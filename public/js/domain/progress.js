@@ -40,6 +40,9 @@ export function episodeList(meta, specials = false) {
         key: epKey(se.n, ep.e),
         name: ep.name || "",
         air: ep.air || null,
+        // The airing as an instant, where the catalogue publishes one. Only the schedule uses
+        // it; everything about watched and unaired still goes by the calendar date.
+        airAt: Number.isFinite(ep.airAt) ? ep.airAt : null,
         runtime: ep.runtime || null,
         special: !!ep.special,
       });

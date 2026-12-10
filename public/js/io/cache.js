@@ -116,8 +116,9 @@ export async function clearAll() {
    record was fresh by every measure the cache had, and the field it lacked was simply
    missing. Anything below the current number is refetched on next sight.
 
-   3: per-episode score and still, and the show's air days. */
-export const SHAPE = 3;
+   3: per-episode score and still, and the show's air days.
+   4: the per-episode air instant, so the schedule can tell the time. */
+export const SHAPE = 4;
 
 // How stale a cached show may be before it's worth refetching. A finished show never gains
 // episodes, so it's checked rarely; a running one can gain an episode any week.

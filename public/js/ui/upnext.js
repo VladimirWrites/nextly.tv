@@ -7,7 +7,7 @@ import { h, svg, ICON, mount, posterFallback } from "./dom.js";
 import { state } from "../domain/store.js";
 import { upNextList } from "../domain/progress.js";
 import { epCode, passLabel } from "../domain/constants.js";
-import { fmtDate, fmtDay, relTime, whenPhrase } from "../domain/dates.js";
+import { fmtDate, fmtDay, fmtClock, relTime, whenPhrase } from "../domain/dates.js";
 import { episodeBlurb } from "../domain/labels.js";
 import { upcomingList, groupByDate, isPremiere } from "../domain/schedule.js";
 import * as cache from "../io/cache.js";
@@ -113,7 +113,10 @@ function comingUp(soon, go) {
     ]),
     h("div.sched", days.map((day) => h("div.sched-day", [
       h("div.sched-head", [
-        h("span.sched-date.t-mono", { text: day.inDays === 1 ? "Tomorrow" : fmtDay(day.date) }),
+        /* The date on the left, how far off on the right, and never both in words. The left
+           slot used to say "Tomorrow" while the right said "tomorrow", which went unnoticed
+           only because the day count was rounded and rarely landed on one. */
+        h("span.sched-date.t-mono", { text: fmtDay(day.date) }),
         h("span.sched-when", { text: whenPhrase(day.inDays) }),
       ]),
       h("div.queue", day.rows.map((row) => schedRow(row, go))),
@@ -128,6 +131,10 @@ function comingUp(soon, go) {
 
 function schedRow(row, go) {
   const { show, meta, ep } = row;
+  /* The hour, where the catalogue knows it — in the reader's own time, since the only use for
+     it is deciding whether to stay up. Only TVmaze publishes it, so under the other catalogue
+     these rows are the date and nothing more, which is what they have always been. */
+  const clock = Number.isFinite(ep.airAt) ? fmtClock(ep.airAt) : "";
   return h("div.qrow", [
     posterImg(meta, "qrow-poster", () => go("show", show.id)),
     h("button.qrow-text", { type: "button", onclick: () => go("show", show.id) }, [
@@ -138,6 +145,7 @@ function schedRow(row, go) {
       ]),
     ]),
     isPremiere(row) ? h("span.premiere-tag", { text: "Premiere" }) : null,
+    clock ? h("span.sched-time.t-mono", { text: clock }) : null,
   ]);
 }
 

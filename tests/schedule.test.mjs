@@ -3,10 +3,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { upcomingList, groupByDate, returnsIn, isPremiere, DEFAULT_HORIZON_DAYS } from "../public/js/domain/schedule.js";
-import { showFixture, metaFixture, T } from "./helpers.mjs";
+import { showFixture, metaFixture } from "./helpers.mjs";
 
-// The fixture's unaired episodes at T.now (2024-06-01): 2x2 airs 2030-01-01, 2x3 has no date.
-const at = { now: T.now };
+/* Midday on the fixture's date, read off whatever clock the suite is running on.
+ *
+ * The schedule counts days from the reader's own calendar date — "tomorrow" is a statement
+ * about the day their phone says it is — so a `now` written as a UTC instant makes these
+ * tests assert the machine's timezone instead of the behaviour. Noon keeps a day's arithmetic
+ * clear of both midnights and of the hour that daylight saving moves. */
+const NOW = new Date(2024, 5, 1, 12, 0).getTime();
+
+// The fixture's unaired episodes at NOW (2024-06-01): 2x2 airs 2030-01-01, 2x3 has no date.
+const at = { now: NOW };
+
+const pad = (n) => String(n).padStart(2, "0");
+const dayString = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 // A show with episodes at known distances from "now", for horizon and ordering tests.
 function scheduleMeta(offsetsInDays, { name = "Sched" } = {}) {
@@ -22,7 +36,7 @@ function scheduleMeta(offsetsInDays, { name = "Sched" } = {}) {
       episodes: offsetsInDays.map((d, i) => ({
         e: i + 1,
         name: `Ep ${i + 1}`,
-        air: new Date(T.now + d * day).toISOString().slice(0, 10),
+        air: dayString(NOW + d * day),
       })),
     }],
   };
@@ -31,8 +45,36 @@ function scheduleMeta(offsetsInDays, { name = "Sched" } = {}) {
 test("upcomingList returns only episodes that haven't aired", () => {
   const show = showFixture([]);
   // A wide window, so this tests airing status rather than the horizon.
-  const { rows } = upcomingList([show], () => metaFixture(), { now: T.now, days: 9999 });
+  const { rows } = upcomingList([show], () => metaFixture(), { now: NOW, days: 9999 });
   assert.deepEqual(rows.map((r) => r.ep.key), ["2x2"], "2x3 has no air date, and the rest are out");
+});
+
+/* Where the catalogue publishes the airing to the minute, the row belongs to the day that
+   instant falls on for whoever is reading it — nine on a Thursday night in New York is Friday
+   morning in Belgrade, and a heading and a clock time on one row must not disagree. */
+test("an episode is filed under the day it lands on for the reader", () => {
+  const now = new Date(2026, 11, 14, 12, 0).getTime();     // Mon 14 Dec, on the reader's clock
+  const airAt = new Date(2026, 11, 18, 3, 0).getTime();    // Fri 18 Dec, 3am, on the same clock
+  const meta = metaFixture({
+    status: "Running",
+    seasons: [{ n: 1, episodes: [{ e: 1, name: "Game On", air: "2026-12-17", airAt }] }],
+  });
+  const { rows } = upcomingList([showFixture([])], () => meta, { now, days: 9999 });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].air, "2026-12-18", "the network's Thursday is the reader's Friday");
+  assert.equal(rows[0].at, airAt);
+  assert.equal(rows[0].inDays, 4);
+});
+
+test("with no hour on record the calendar date stands as written", () => {
+  const now = new Date(2026, 11, 14, 12, 0).getTime();
+  const meta = metaFixture({
+    status: "Running",
+    seasons: [{ n: 1, episodes: [{ e: 1, name: "Game On", air: "2026-12-17" }] }],
+  });
+  const { rows } = upcomingList([showFixture([])], () => meta, { now, days: 9999 });
+  assert.equal(rows[0].air, "2026-12-17");
+  assert.equal(rows[0].inDays, 3);
 });
 
 test("an episode with no air date is never scheduled", () => {
@@ -52,7 +94,7 @@ test("episodes are ordered soonest first, across shows", () => {
 test("each row carries how many days away it is", () => {
   const { rows } = upcomingList([showFixture([])], () => scheduleMeta([45]), at);
   assert.equal(rows[0].inDays, 45);
-  assert.equal(rows[0].air, new Date(T.now + 45 * 86_400_000).toISOString().slice(0, 10));
+  assert.equal(rows[0].air, dayString(NOW + 45 * 86_400_000));
 });
 
 test("an episode airing today counts as out, not coming up", () => {
@@ -81,7 +123,7 @@ test("episodes past the horizon are counted, not silently dropped", () => {
 
 test("the horizon is adjustable", () => {
   const metaOf = () => scheduleMeta([10, 400]);
-  const wide = upcomingList([showFixture([])], metaOf, { now: T.now, days: 500 });
+  const wide = upcomingList([showFixture([])], metaOf, { now: NOW, days: 500 });
   assert.equal(wide.rows.length, 2);
   assert.equal(wide.beyond, 0);
   assert.equal(DEFAULT_HORIZON_DAYS, 120);
@@ -92,8 +134,8 @@ test("specials stay off the schedule unless they're switched on", () => {
     key: "tvmaze:9", src: "tvmaze", ref: 9, name: "S", status: "Running",
     seasons: [{ n: 1, episodes: [{ e: 1, air: "2030-01-01", special: true }] }],
   };
-  assert.equal(upcomingList([showFixture([])], () => meta, { now: T.now, days: 9999 }).rows.length, 0);
-  assert.equal(upcomingList([showFixture([])], () => meta, { now: T.now, days: 9999, specials: true }).rows.length, 1);
+  assert.equal(upcomingList([showFixture([])], () => meta, { now: NOW, days: 9999 }).rows.length, 0);
+  assert.equal(upcomingList([showFixture([])], () => meta, { now: NOW, days: 9999, specials: true }).rows.length, 1);
 });
 
 test("groupByDate collects everything landing on one day under one heading", () => {

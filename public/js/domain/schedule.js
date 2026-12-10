@@ -6,7 +6,21 @@
 //
 // Pure functions over vault records plus cached metadata, like the rest of domain/.
 import { episodeList } from "./progress.js";
-import { hasAired, airMs, daysUntil } from "./dates.js";
+import { hasAired, airMs, daysUntil, localDay } from "./dates.js";
+
+/* When an episode starts, and which day that is for the person reading.
+ *
+ * Where the catalogue publishes the airing as an instant, that instant is the truth and the
+ * day is the one it falls on locally — a show that goes out at nine on a Thursday night in New
+ * York is a Friday morning in Belgrade, and filing it under Thursday there would put a heading
+ * and a clock time on the same row that disagree. Where there is only a calendar date, nothing
+ * changes: the date is read as written.
+ *
+ * Deliberately only the schedule. Whether an episode has aired, and so whether it can be
+ * ticked off, still goes by the calendar date everywhere else — that question is about the
+ * catalogue's record, not about the reader's clock. */
+const airInstant = (ep) => (Number.isFinite(ep.airAt) ? ep.airAt : airMs(ep.air));
+const airDay = (ep) => (Number.isFinite(ep.airAt) ? localDay(ep.airAt) : ep.air);
 
 // How far ahead to look by default. Catalogues occasionally carry a placeholder date years
 // out, and listing those as "coming up" is noise rather than news. Anything past the horizon
@@ -33,11 +47,12 @@ export function upcomingList(shows, metaOf, { specials = false, now = Date.now()
 
     for (const ep of episodeList(meta, specials)) {
       if (hasAired(ep.air, now)) continue;
-      const at = airMs(ep.air);
+      const at = airInstant(ep);
       if (at === null) continue;               // announced but unscheduled — nothing to put on a date
-      const inDays = daysUntil(ep.air, now);
+      const air = airDay(ep);
+      const inDays = daysUntil(air, now);
       if (inDays > days) { beyond++; continue; }
-      rows.push({ show, meta, ep, air: ep.air, at, inDays });
+      rows.push({ show, meta, ep, air, at, inDays });
     }
   }
 
@@ -61,9 +76,10 @@ export function groupByDate(rows) {
 export function returnsIn(show, meta, { specials = false, now = Date.now() } = {}) {
   for (const ep of episodeList(meta, specials)) {
     if (hasAired(ep.air, now)) continue;
-    const at = airMs(ep.air);
+    const at = airInstant(ep);
     if (at === null) continue;
-    return { ep, air: ep.air, at, inDays: daysUntil(ep.air, now) };
+    const air = airDay(ep);
+    return { ep, air, at, inDays: daysUntil(air, now) };
   }
   return null;
 }

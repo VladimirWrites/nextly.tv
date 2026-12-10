@@ -35,7 +35,7 @@ const TVMAZE_SHOW = {
   externals: { imdb: "tt0903747", thetvdb: 81189, tvrage: 18164 },
   _embedded: {
     episodes: [
-      { season: 1, number: 1, name: "Pilot", airdate: "2008-01-20", runtime: 60, type: "regular", summary: "<p>One.</p>" },
+      { season: 1, number: 1, name: "Pilot", airdate: "2008-01-20", airstamp: "2008-01-21T02:00:00+00:00", runtime: 60, type: "regular", summary: "<p>One.</p>" },
       { season: 1, number: 2, name: "Cat's in the Bag", airdate: "2008-01-27", runtime: 48, type: "regular", summary: null },
       { season: 1, number: 3, name: "A Special", airdate: "2008-02-03", runtime: 20, type: "insignificant_special", summary: null },
       { season: 2, number: 1, name: "Seven Thirty-Seven", airdate: "2009-03-08", runtime: 47, type: "regular", summary: null },
@@ -61,6 +61,18 @@ test("tvmaze returns one show with every episode from a single request", async (
   assert.equal(meta.status, "Ended");
   assert.equal(meta.network, "AMC");
   assert.deepEqual(meta.genres, ["Drama", "Crime"]);
+});
+
+/* The airing as an instant, which is the one thing TVmaze publishes that TMDB does not and
+   the only way the schedule can say what time an episode starts where somebody is. */
+test("tvmaze keeps the air instant beside the air date", async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify(TVMAZE_SHOW), { status: 200 });
+  const meta = await tvmaze.fetchShow(169);
+  const ep = meta.seasons.find((se) => se.n === 1).episodes.find((e) => e.e === 1);
+  assert.equal(ep.air, "2008-01-20", "the calendar date is untouched");
+  assert.equal(ep.airAt, Date.parse("2008-01-21T02:00:00+00:00"));
+  const noStamp = meta.seasons.find((se) => se.n === 2).episodes[0];
+  assert.equal(noStamp.airAt, null, "an episode TVmaze has no stamp for carries none");
 });
 
 test("tvmaze carries the portable ids that outlive the catalogue", async () => {

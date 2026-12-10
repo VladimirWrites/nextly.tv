@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { airMs, hasAired, daysUntil, relTime, fmtDate, yearOf, DAY_MS } from "../public/js/domain/dates.js";
+import { airMs, hasAired, daysUntil, localDay, relTime, fmtDate, yearOf, DAY_MS } from "../public/js/domain/dates.js";
 
 const NOW = Date.UTC(2024, 5, 15);
 
@@ -22,10 +22,29 @@ test("an episode airing today counts as aired", () => {
   assert.equal(hasAired("2024-06-15", NOW), true);
 });
 
-test("daysUntil is positive for the future and negative for the past", () => {
-  assert.equal(daysUntil("2024-06-18", NOW), 3);
-  assert.equal(daysUntil("2024-06-12", NOW), -3);
-  assert.equal(daysUntil(null, NOW), null);
+/* Built from local parts on purpose. "Today" is the viewer's calendar day, so a `now` written
+   as a UTC instant tests the machine's timezone rather than the function. */
+const todayAt = (h) => new Date(2024, 5, 15, h, 0).getTime();
+
+test("daysUntil counts whole calendar days from today", () => {
+  assert.equal(daysUntil("2024-06-18", todayAt(12)), 3);
+  assert.equal(daysUntil("2024-06-12", todayAt(12)), -3);
+  assert.equal(daysUntil(null, todayAt(12)), null);
+});
+
+/* The reported fault. At a quarter to seven in the evening, tomorrow's midnight is six hours
+   off — under half a day — and dividing by 24 and rounding made that nought, so the schedule
+   said "today" beneath a heading that said Friday. */
+test("an episode dated tomorrow stays tomorrow all evening", () => {
+  assert.equal(daysUntil("2024-06-16", todayAt(18)), 1);
+  assert.equal(daysUntil("2024-06-16", new Date(2024, 5, 15, 23, 59).getTime()), 1);
+  assert.equal(daysUntil("2024-06-15", todayAt(23)), 0, "and today is still today at the end of it");
+});
+
+test("localDay writes the day the viewer's own clock is on", () => {
+  assert.equal(localDay(new Date(2024, 5, 16, 3, 0).getTime()), "2024-06-16");
+  assert.equal(localDay(new Date(2024, 11, 1, 0, 30).getTime()), "2024-12-01");
+  assert.equal(localDay(null), "");
 });
 
 test("relTime phrases both directions coarsely", () => {

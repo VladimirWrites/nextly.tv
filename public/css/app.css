@@ -2041,6 +2041,17 @@ div.bar-row {
   font-weight: 700;
 }
 
+/* The hour an episode starts, at the end of its row in the schedule. Dim and in the mono face:
+   it is a fact you check rather than the thing you are reading the row for, and a column of
+   times only lines up if the digits are the same width. */
+.sched-time {
+  flex: none;
+  color: var(--dim);
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
 /* ---------- library ---------- */
 
 /* Two across on a phone, with equal gutters.

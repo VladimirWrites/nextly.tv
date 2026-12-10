@@ -32,10 +32,43 @@ export const isUpcoming = (d, now = Date.now()) => {
   return t !== null && t > now;
 };
 
-// Whole days between two instants, positive when `d` is in the future.
+/* The viewer's own calendar day, as the UTC midnight that stands for it. Air dates are held
+   as calendar dates rather than instants, so the only way to compare one with "today" is to
+   turn today into a calendar date too — the viewer's, off the clock they are reading. */
+const todayMs = (now) => {
+  const d = new Date(now);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+};
+
+/* Whole calendar days from today to an air date, positive for the future.
+ *
+ * Days apart on a calendar, not hours divided by 24 and rounded. It was the latter, and the
+ * rounding is the whole bug: an episode dated tomorrow is under twelve hours away from any
+ * evening, so `Math.round` made it zero and the schedule announced "today" under a heading
+ * that said Friday. Two midnights subtract to an exact number of days and nothing rounds. */
 export const daysUntil = (d, now = Date.now()) => {
   const t = airMs(d);
-  return t === null ? null : Math.round((t - now) / DAY_MS);
+  return t === null ? null : Math.round((t - todayMs(now)) / DAY_MS);
+};
+
+// "YYYY-MM-DD" for an instant, read off the viewer's own clock — the day they would say it is.
+const pad = (n) => String(n).padStart(2, "0");
+export const localDay = (ms) => {
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+/* The time of day an episode starts where the viewer is, when the catalogue knows it to the
+   minute. Written the way their own system writes times, so a reader in Belgrade gets 03:00
+   and one in Chicago gets 8:00 PM. */
+export const fmtClock = (ms) => {
+  if (!Number.isFinite(ms)) return "";
+  try {
+    return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  } catch (e) {
+    return "";
+  }
 };
 
 // Compact relative phrasing for air dates and sync times. Deliberately coarse: the exact

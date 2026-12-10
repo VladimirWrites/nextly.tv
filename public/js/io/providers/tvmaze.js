@@ -308,6 +308,14 @@ function normalize(d) {
       e: ep.number == null ? 0 : ep.number,
       name: ep.name || "",
       air: ep.airdate || null,
+      /* The same airing, to the minute, as an instant.
+       *
+       * `airdate` is a calendar date in the network's own timezone, which is all TMDB offers
+       * and all this app used to carry. TVmaze also publishes `airstamp`, which carries the
+       * offset — so where this is the chosen catalogue the schedule can say what time an
+       * episode starts where the person reading it is, and file it under the day it lands on
+       * for them rather than the day it lands on in Los Angeles. */
+      airAt: Date.parse(ep.airstamp || "") || null,
       runtime: ep.runtime || null,
       overview: text(ep.summary),
       /* For the episode's own page rather than for the list: a score and a still beside every
