@@ -32,6 +32,29 @@ export const isUpcoming = (d, now = Date.now()) => {
   return t !== null && t > now;
 };
 
+/* ---- an episode, rather than a date ----
+ *
+ * The two above take a calendar date, which is all TMDB offers and all this app used to hold.
+ * A calendar date becomes an instant at midnight UTC, so "has it aired" turned true the moment
+ * the air date began anywhere east of London — twelve hours before a show that goes out at one
+ * in the afternoon. The home page offered this week's Dexter as the next thing to watch from
+ * one in the morning, the season counted it among what had aired, and it had already dropped
+ * off Coming up.
+ *
+ * Where the catalogue publishes the airing to the minute, that is the answer. TVmaze does;
+ * TMDB does not, and there the calendar date stands as before, because a date is still better
+ * than nothing and guessing an hour would be inventing a fact.
+ *
+ * Still to come is not the opposite of has aired. An episode with no date has not aired by any
+ * test this app can make, and is also not known to be in the future: the catalogue simply does
+ * not say. Keeping the two apart is what lets somebody tick off an undated episode they have
+ * watched — see isUpcoming above. */
+export const airedYet = (ep, now = Date.now()) =>
+  (ep && Number.isFinite(ep.airAt) ? ep.airAt <= now : hasAired(ep && ep.air, now));
+
+export const stillToCome = (ep, now = Date.now()) =>
+  (ep && Number.isFinite(ep.airAt) ? ep.airAt > now : isUpcoming(ep && ep.air, now));
+
 /* The viewer's own calendar day, as the UTC midnight that stands for it. Air dates are held
    as calendar dates rather than instants, so the only way to compare one with "today" is to
    turn today into a calendar date too — the viewer's, off the clock they are reading. */

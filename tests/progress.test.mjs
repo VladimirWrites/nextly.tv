@@ -327,3 +327,68 @@ test("a season with nothing aired yet is not finished by having no marks", () =>
   const snap = completion(showFixture([]), meta, at);
   assert.equal(snap.seasons.get(9), false);
 });
+
+/* ---- the hour an episode starts, not the day ----
+ *
+ * Reported from the home page: "it says the Dexter episode aired, but it's airing at 13:00".
+ * An air date becomes an instant at midnight UTC, so an episode going out at one in the
+ * afternoon counted as aired from one in the morning for a reader an hour east of London —
+ * and the home page offered it as the thing to watch now. */
+const localAt = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
+
+const runningShow = () => ({
+  key: "tvmaze:9", src: "tvmaze", ref: 9, name: "Dexter: Resurrection", status: "Running",
+  seasons: [{ n: 2, episodes: [
+    { e: 6, name: "Last week", air: "2026-12-04", airAt: localAt(2026, 12, 4, 13), runtime: 55 },
+    { e: 7, name: "Today, at one", air: "2026-12-11", airAt: localAt(2026, 12, 11, 13), runtime: 55 },
+    { e: 8, name: "Next week", air: "2026-12-18", airAt: localAt(2026, 12, 18, 13), runtime: 55 },
+  ] }],
+});
+const caughtUpTo6 = () => showFixture([{ id: "2x6", n: 1, m: localAt(2026, 12, 4, 20) }], {
+  id: "tvmaze:9", src: "tvmaze", ref: 9, st: "active", name: "Dexter: Resurrection",
+});
+
+test("an episode airing later today is not yet the one you are up to", () => {
+  const now = localAt(2026, 12, 11, 9);          // four hours before it starts
+  assert.equal(nextUp(caughtUpTo6(), runningShow(), { now }), null);
+});
+
+test("and it is, an hour after it has gone out", () => {
+  const now = localAt(2026, 12, 11, 14);
+  const up = nextUp(caughtUpTo6(), runningShow(), { now });
+  assert.equal(up && up.key, "2x7");
+});
+
+test("a season does not count an episode that has not gone out yet", () => {
+  const meta = runningShow();
+  const before = seasonProgress(caughtUpTo6(), meta.seasons[0], { now: localAt(2026, 12, 11, 9) });
+  assert.equal(before.aired, 1, "only last week's has aired at nine in the morning");
+  const after = seasonProgress(caughtUpTo6(), meta.seasons[0], { now: localAt(2026, 12, 11, 14) });
+  assert.equal(after.aired, 2);
+});
+
+test("the show's own count of what has aired follows the hour too", () => {
+  const meta = runningShow();
+  assert.equal(showProgress(caughtUpTo6(), meta, { now: localAt(2026, 12, 11, 9) }).aired, 1);
+  assert.equal(showProgress(caughtUpTo6(), meta, { now: localAt(2026, 12, 11, 14) }).aired, 2);
+});
+
+test("the tick for an episode still to air today reads unaired", () => {
+  const meta = runningShow();
+  const rows = barcode(caughtUpTo6(), meta, { now: localAt(2026, 12, 11, 9) });
+  const season = rows.find((r) => r.n === 2);
+  const ep7 = season.episodes.find((e) => e.e === 7);
+  assert.equal(ep7.t, TICK.UNAIRED);
+});
+
+/* The rest of the catalogue publishes no hour, and nothing about it changes: the calendar date
+   still decides, or a TMDB library would lose a day of every episode it holds. */
+test("with no hour on record the air date still decides", () => {
+  const meta = runningShow();
+  for (const ep of meta.seasons[0].episodes) ep.airAt = null;
+  // A day past the date, so this says "the date decides" rather than asserting which side of
+  // midnight UTC a local nine in the morning falls on.
+  const up = nextUp(caughtUpTo6(), meta, { now: localAt(2026, 12, 12, 12) });
+  assert.equal(up && up.key, "2x7", "the date is all there is to go on");
+  assert.equal(nextUp(caughtUpTo6(), meta, { now: localAt(2026, 12, 9, 12) }), null, "and before it, nothing");
+});

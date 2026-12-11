@@ -6,7 +6,7 @@
 //
 // Pure functions over vault records plus cached metadata, like the rest of domain/.
 import { episodeList } from "./progress.js";
-import { hasAired, airMs, daysUntil, localDay } from "./dates.js";
+import { airedYet, airMs, daysUntil, localDay } from "./dates.js";
 
 /* When an episode starts, and which day that is for the person reading.
  *
@@ -46,7 +46,7 @@ export function upcomingList(shows, metaOf, { specials = false, now = Date.now()
     if (!meta) continue;                       // metadata not fetched yet; appears once it is
 
     for (const ep of episodeList(meta, specials)) {
-      if (hasAired(ep.air, now)) continue;
+      if (airedYet(ep, now)) continue;
       const at = airInstant(ep);
       if (at === null) continue;               // announced but unscheduled — nothing to put on a date
       const air = airDay(ep);
@@ -75,7 +75,7 @@ export function groupByDate(rows) {
 // progress.upcoming() only in that it also reports how far away it is.
 export function returnsIn(show, meta, { specials = false, now = Date.now() } = {}) {
   for (const ep of episodeList(meta, specials)) {
-    if (hasAired(ep.air, now)) continue;
+    if (airedYet(ep, now)) continue;
     const at = airInstant(ep);
     if (at === null) continue;
     const air = airDay(ep);
