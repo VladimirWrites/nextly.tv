@@ -531,8 +531,33 @@ function suppressBrowserGestures() {
   for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
     addEventListener(type, stop, { passive: false });
   }
-  addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+
+  /* The two-finger guard, attached only while there are two fingers.
+   *
+   * A non-passive touchmove listener is a promise to the browser that the page might cancel the
+   * scroll, and the browser keeps that promise by running every scroll through the main thread
+   * instead of the compositor. One registered for the whole session therefore slowed every
+   * ordinary one-finger scroll in the installed app — and a scroll that waits on the main thread
+   * is a scroll that stutters whenever anything else is running, which is exactly what a refresh
+   * is. The listener was there for a pinch; a pinch is the only time it should exist.
+   *
+   * It goes on at the second finger's touchstart and comes off when the hand is gone, so a
+   * one-finger scroll never has one and the compositor keeps the gesture. */
+  let guard = null;
+  const noPinch = (e) => { if (e.touches.length > 1) e.preventDefault(); };
+  addEventListener("touchstart", (e) => {
+    if (e.touches.length < 2 || guard) return;
+    guard = noPinch;
+    addEventListener("touchmove", guard, { passive: false });
+  }, { passive: true });
+  const drop = (e) => {
+    if (!guard || (e.touches && e.touches.length)) return;
+    removeEventListener("touchmove", guard, { passive: false });
+    guard = null;
+  };
+  addEventListener("touchend", drop, { passive: true });
+  addEventListener("touchcancel", drop, { passive: true });
 }
 
 // Coming back to the tab is the moment another device's changes should appear.

@@ -55,7 +55,13 @@ const paints = makePaintQueue(() => repaint(), { busy: typing });
 if (typeof addEventListener === "function") {
   addEventListener("pointerdown", () => paints.press(), true);
   addEventListener("pointerup", () => paints.release(), true);
-  addEventListener("pointercancel", () => paints.release(), true);
+  /* A cancelled press is almost always a scroll starting: the browser takes the gesture and
+     tells the page it has lost the pointer. Letting go of the hold there is what put a redraw
+     in the middle of every flick, so the press ends and a movement begins in its place. */
+  addEventListener("pointercancel", () => { paints.scrolled(); paints.release(); }, true);
+  /* Passive, so this listener can never be the thing that holds a scroll up, and captured so a
+     scrolling container counts as well as the page. */
+  addEventListener("scroll", () => paints.scrolled(), { capture: true, passive: true });
   // The caret leaving is the other way a hold ends, and nothing else would notice it.
   addEventListener("focusout", () => paints.resume(), true);
 }
@@ -100,7 +106,16 @@ export async function ensureMeta(id, { force = false, scores = false } = {}) {
     .finally(() => inflight.delete(id));
 
   inflight.set(id, p);
-  return have || p;                       // stale data now beats correct data later
+  /* Stale data now beats correct data later — for a view, which only wants something to draw.
+   *
+   * Not for a forced fetch. Everything that passes force is waiting for the answer: the refresh
+   * button, the sweep that fills in a field, the progress bar's own counter. Handing those the
+   * old record meant they finished the moment they started. refreshLibrary returned after 18ms
+   * with thirty records still in the air; the bar reached 100% and switched itself off while the
+   * screen went on rebuilding for another second and a half, with nothing left on screen to say
+   * why. Being told the work is done and then watching it carry on is most of what "glitchy"
+   * means here. */
+  return force ? p : (have || p);
 }
 
 // Run tasks a few at a time. A library of 500 shows must not open 500 connections, and a
@@ -211,7 +226,11 @@ async function hydrateOnce() {
   await pool(refresh, (sh) => ensureRecord(sh, { force: true }).finally(step));
 
   setProgress(total, total);
-  repaint();
+  /* Through the queue, not past it. This redraw is the end of work that ran for seconds in the
+     background, so by the time it arrives the reader may well be mid-scroll — and a hydrate
+     finishing is no reason to rebuild the screen under them. The immediate repaint() is for
+     something somebody just did. */
+  repaintSoon();
 }
 
 // Which cached shows actually changed upstream. One bulk request per catalogue that offers
@@ -238,11 +257,22 @@ async function staleFromCatalogue(cached) {
   });
 }
 
-// Force a refetch of everything. Only for the explicit "Refresh now" button, where the user
-// has asked for exactly that and is willing to wait.
+/* Force a refetch of everything. Only for the explicit "Refresh now" button, where the user
+   has asked for exactly that and is willing to wait.
+ *
+ * Queued rather than immediate for the same reason as the hydrate above: the tap that started
+ * this was answered seconds ago, and whatever the reader is doing now comes first. */
 export async function refreshLibrary({ force = false } = {}) {
-  await pool(state.shows || [], (sh) => ensureRecord(sh, { force }));
-  repaint();
+  const all = state.shows || [];
+  /* The same thin bar the boot hydrate uses. Without it this ran for seconds behind a disabled
+     button and said nothing — and the button was the only sign anything was happening, which on
+     a long library is not enough to tell a slow refresh from a stuck one. The bar is written
+     straight to the DOM, so saying so costs no redraws. */
+  let done = 0;
+  if (all.length) setProgress(0, all.length);
+  await pool(all, (sh) => ensureRecord(sh, { force }).finally(() => setProgress(++done, all.length)));
+  setProgress(all.length, all.length);
+  repaintSoon();
 }
 
 /* ---- watch marks ---- */

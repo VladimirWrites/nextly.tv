@@ -19,9 +19,11 @@
  *
  * Anything somebody just did is not routed through here: that redraw is the answer to their own
  * action and has to be immediate. */
-export function makePaintQueue(paint, { wait = 120, timer = setTimeout, busy = () => false } = {}) {
+export function makePaintQueue(paint, { wait = 120, settle = 300, timer = setTimeout, busy = () => false } = {}) {
   let queued = false;
   let holding = false;
+  let moving = false;
+  let moveRun = 0;
 
   /* Held for a press, and held for a caret.
    *
@@ -33,7 +35,19 @@ export function makePaintQueue(paint, { wait = 120, timer = setTimeout, busy = (
    *
    * `busy` is asked rather than assumed, so what counts as typing lives with the DOM and this
    * file stays testable without one. */
-  const held = () => holding || busy();
+  /* And held while the screen is moving.
+   *
+   * A press was the only thing being waited for, and a scroll is not a press: the moment a
+   * finger starts to move, the browser takes the gesture over and sends pointercancel, which
+   * read as "the press is over, go ahead and redraw". So the redraw landed in the middle of the
+   * scroll — rebuilding the whole tree, every cover in the grid included, under a thumb that
+   * was still moving. That is the glitchiness: not a slow frame, a screen being rebuilt while
+   * somebody is using it.
+   *
+   * Momentum is part of the gesture too. The hold therefore ends a moment after the scrolling
+   * stops rather than when the finger leaves, since the finger leaves at the start of a fling,
+   * not at the end of one. */
+  const held = () => holding || moving || busy();
 
   const flush = () => {
     if (held() || !queued) return;
@@ -59,6 +73,18 @@ export function makePaintQueue(paint, { wait = 120, timer = setTimeout, busy = (
     release() {
       holding = false;
       flush();
+    },
+
+    /* The screen moved. Re-armed by every scroll event, so a long flick is one hold rather
+       than one per event, and the queue only lets go once the movement has stopped. */
+    scrolled() {
+      moving = true;
+      const mine = ++moveRun;
+      timer(() => {
+        if (mine !== moveRun) return;      // overtaken: a later scroll owns the hold now
+        moving = false;
+        flush();
+      }, settle);
     },
 
     /* Whatever was waiting, now that the caret has gone. Called on blur — the queue cannot see
