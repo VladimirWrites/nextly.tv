@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { airMs, hasAired, daysUntil, localDay, airPhrase, relTime, fmtDate, yearOf, DAY_MS } from "../public/js/domain/dates.js";
+import { airMs, hasAired, daysUntil, localDay, airPhrase, relTime, fmtDate, yearOf, DAY_MS, airedYet, stillToCome } from "../public/js/domain/dates.js";
 
 const NOW = Date.UTC(2024, 5, 15);
 
@@ -90,4 +90,58 @@ test("with an hour, the day and the hour come off the same clock", () => {
 
   const past = airPhrase("2026-12-10", airAt, true);
   assert.ok(past.startsWith("11 Dec 2026 at "), past);
+});
+
+/* ---- an episode's own hour ----
+ *
+ * The fault: a calendar date becomes an instant at midnight UTC, so an episode that goes out at
+ * one in the afternoon counted as aired from one in the morning for a reader an hour east of
+ * London. The home page offered it as the next thing to watch, and Coming up had already
+ * dropped it. */
+const at = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
+
+test("an episode with an hour on record has not aired before that hour", () => {
+  const ep = { air: "2026-12-11", airAt: at(2026, 12, 11, 13) };
+  assert.equal(airedYet(ep, at(2026, 12, 11, 9)), false, "four hours before it starts");
+  assert.equal(stillToCome(ep, at(2026, 12, 11, 9)), true);
+});
+
+test("and has aired once the hour has passed", () => {
+  const ep = { air: "2026-12-11", airAt: at(2026, 12, 11, 13) };
+  assert.equal(airedYet(ep, at(2026, 12, 11, 14)), true);
+  assert.equal(stillToCome(ep, at(2026, 12, 11, 14)), false);
+});
+
+test("the minute itself counts as out", () => {
+  const ep = { air: "2026-12-11", airAt: at(2026, 12, 11, 13) };
+  assert.equal(airedYet(ep, at(2026, 12, 11, 13)), true);
+  assert.equal(stillToCome(ep, at(2026, 12, 11, 13)), false);
+});
+
+/* No hour on record is most of the catalogue: TMDB publishes none. The calendar date stands,
+   exactly as it did before, because a date beats nothing and an invented hour is a lie.
+ *
+ * Asserted a clear day either side of the date rather than on it. A date-only air time is
+ * midnight UTC by the oldest rule in this file, so which side of it a given local hour falls on
+ * depends on the reader's offset — that is the behaviour being preserved here, not the one being
+ * pinned down. */
+test("with no hour on record the calendar date decides, as it always did", () => {
+  const ep = { air: "2026-12-11", airAt: null };
+  assert.equal(airedYet(ep, at(2026, 12, 13, 12)), true, "two days later");
+  assert.equal(stillToCome(ep, at(2026, 12, 13, 12)), false);
+  assert.equal(airedYet(ep, at(2026, 12, 9, 12)), false, "two days earlier");
+  assert.equal(stillToCome(ep, at(2026, 12, 9, 12)), true);
+});
+
+/* An undated episode is neither out nor known to be coming — the catalogue has not said. That
+   is what lets somebody tick off an episode they have watched and the catalogue has not dated. */
+test("an undated episode is neither aired nor still to come", () => {
+  const ep = { air: null, airAt: null };
+  assert.equal(airedYet(ep, at(2026, 12, 11, 9)), false);
+  assert.equal(stillToCome(ep, at(2026, 12, 11, 9)), false);
+});
+
+test("nothing at all is handled rather than thrown at", () => {
+  assert.equal(airedYet(null, at(2026, 12, 11, 9)), false);
+  assert.equal(stillToCome(undefined, at(2026, 12, 11, 9)), false);
 });

@@ -7,7 +7,7 @@ import { makeShow, findShow, findSameShow, findLikeShow, rememberAlias, normShow
 import { SHOW_STATUS, DEFAULT_STATUS, passOf, levelOf, setLevel, parseEpKey, isMovie, MOVIE_MARK,
   RATING_TITLE, clampRating, isRatingId } from "./constants.js";
 import { episodeList } from "./progress.js";
-import { isUpcoming } from "./dates.js";
+import { stillToCome } from "./dates.js";
 
 // Every mark written by this file carries the pass it belongs to. Assigning `n = rw` rather
 // than incrementing is what makes marking idempotent: two devices marking the same episode
@@ -249,7 +249,7 @@ export function markUpTo(state, id, meta, key, { specials = false, now = Date.no
   for (const ep of episodeList(meta, specials)) {
     // Stops at the first episode that is genuinely still to come. One the catalogue has no
     // date for is not that, and catching up should sweep it in with the rest.
-    if (isUpcoming(ep.air, now)) break;
+    if (stillToCome(ep, now)) break;
     const existing = byId.get(ep.key);
     if (!existing) putMark(sh.entries, ep.key, pass, now);
     else if (levelOf(existing) < pass) {
@@ -265,7 +265,7 @@ export function markUpTo(state, id, meta, key, { specials = false, now = Date.no
 // Mark everything that is out. The bulk action for "I am completely up to date", which is the
 // only catch-up that makes sense without naming an episode.
 export function markAllAired(state, id, meta, { specials = false, now = Date.now() } = {}) {
-  const aired = episodeList(meta, specials).filter((ep) => !isUpcoming(ep.air, now));
+  const aired = episodeList(meta, specials).filter((ep) => !stillToCome(ep, now));
   const last = aired[aired.length - 1];
   if (!last) return findShow(state, id);
   return markUpTo(state, id, meta, last.key, { specials, now });
@@ -280,7 +280,7 @@ export function markSeason(state, id, season, on = true, { specials = false, now
   const pass = passOf(sh);
   const keys = (season.episodes || [])
     .filter((ep) => specials || !ep.special)
-    .filter((ep) => (on ? !isUpcoming(ep.air, now) : true))
+    .filter((ep) => (on ? !stillToCome(ep, now) : true))
     .map((ep) => `${season.n}x${ep.e}`);
 
   if (on) {

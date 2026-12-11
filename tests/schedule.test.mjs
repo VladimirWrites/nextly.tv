@@ -175,3 +175,38 @@ test("a first episode reads as a premiere", () => {
   assert.equal(isPremiere(rows[0]), true);
   assert.equal(isPremiere(rows[1]), false);
 });
+
+/* ---- the hour, not the day ----
+ *
+ * Coming up dropped an episode at midnight UTC on its air date, hours before it went out — the
+ * other half of the same fault that had the home page calling it aired. */
+const localAt = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
+
+const airingAtOne = () => metaFixture({
+  key: "tvmaze:9", status: "Running",
+  seasons: [{ n: 2, episodes: [
+    { e: 7, name: "Today, at one", air: "2026-12-11", airAt: localAt(2026, 12, 11, 13), runtime: 55 },
+    { e: 8, name: "Next week", air: "2026-12-18", airAt: localAt(2026, 12, 18, 13), runtime: 55 },
+  ] }],
+});
+
+test("an episode airing later today is still coming up", () => {
+  const meta = airingAtOne();
+  const out = upcomingList([showFixture()], () => meta, { now: localAt(2026, 12, 11, 9) });
+  assert.deepEqual(out.rows.map((r) => r.ep.key), ["2x7", "2x8"]);
+});
+
+test("and has left coming up once it has gone out", () => {
+  const meta = airingAtOne();
+  const out = upcomingList([showFixture()], () => meta, { now: localAt(2026, 12, 11, 14) });
+  assert.deepEqual(out.rows.map((r) => r.ep.key), ["2x8"]);
+});
+
+/* The boundary is the minute itself, not the day either side of it. */
+test("it leaves at the minute it starts", () => {
+  const meta = airingAtOne();
+  const held = upcomingList([showFixture()], () => meta, { now: localAt(2026, 12, 11, 12, 59) });
+  assert.ok(held.rows.some((r) => r.ep.key === "2x7"), "a minute before");
+  const gone = upcomingList([showFixture()], () => meta, { now: localAt(2026, 12, 11, 13) });
+  assert.ok(!gone.rows.some((r) => r.ep.key === "2x7"), "and on the minute");
+});

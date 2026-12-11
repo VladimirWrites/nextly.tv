@@ -7,7 +7,7 @@
 // The metadata shape (see io/cache.js) is:
 //   { id, name, status, seasons: [ { n, episodes: [ { e, name, air, runtime } ] } ] }
 import { epKey, passOf, levelOf } from "./constants.js";
-import { isUpcoming } from "./dates.js";
+import { stillToCome } from "./dates.js";
 
 // The set of episode keys watched at least once, ever — across every pass.
 export const watchedSet = (show) => new Set(((show && show.entries) || []).map((e) => e.id));
@@ -81,7 +81,7 @@ export function showProgress(show, meta, { specials = false, now = Date.now() } 
        it has no date for at all. "No date" is a gap in its records, not a claim that the episode
        has yet to happen, and an episode you have watched and marked should not be missing from
        the count of what there is to watch. */
-    if (isUpcoming(ep.air, now)) continue;
+    if (stillToCome(ep, now)) continue;
     aired++;
     if (n < pass) minutesLeft += Math.max(0, +ep.runtime || 0) || fallback;
     // "Times through" counts passes over what has actually aired. Measuring it against
@@ -117,7 +117,7 @@ function countRemaining(eps, levels, pass, now) {
   let n = 0;
   for (const ep of eps) {
     if ((levels.get(ep.key) || 0) >= pass) continue;
-    if (!isUpcoming(ep.air, now)) n++;
+    if (!stillToCome(ep, now)) n++;
   }
   return n;
 }
@@ -132,7 +132,7 @@ export function nextUp(show, meta, { specials = false, now = Date.now() } = {}) 
     if ((levels.get(ep.key) || 0) >= pass) continue;
     // Ordered list: once something is genuinely still to come, nothing after it is watchable
     // either. An episode with no date is not that, and can be the one you are up to.
-    if (isUpcoming(ep.air, now)) return null;
+    if (stillToCome(ep, now)) return null;
     return ep;
   }
   return null;
@@ -198,7 +198,7 @@ export function barcode(show, meta, { specials = false, now = Date.now() } = {})
       n,
       t: n >= pass ? TICK.WATCHED
         : n >= 1 ? TICK.SEEN
-        : isUpcoming(ep.air, now) ? TICK.UNAIRED
+        : stillToCome(ep, now) ? TICK.UNAIRED
         : TICK.UNWATCHED,
     });
   }
@@ -286,7 +286,7 @@ export function seasonProgress(show, season, { specials = false, now = Date.now(
   let watched = 0;
   let aired = 0;
   for (const ep of eps) {
-    if (!isUpcoming(ep.air, now)) aired++;
+    if (!stillToCome(ep, now)) aired++;
     if ((levels.get(epKey(season.n, ep.e)) || 0) >= pass) watched++;
   }
   return { watched, aired, total: eps.length };

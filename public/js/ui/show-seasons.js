@@ -9,7 +9,7 @@
 import { h, svg, ICON } from "./dom.js";
 import { seasonProgress, levelMap, passOf } from "../domain/progress.js";
 import { epKey, epCode } from "../domain/constants.js";
-import { isUpcoming } from "../domain/dates.js";
+import { stillToCome } from "../domain/dates.js";
 import { fullBarcode } from "./barcode.js";
 import { toggleEpisode, catchUpTo, toggleSeason, opts } from "./actions.js";
 import { infoButton } from "./show-parts.js";
@@ -131,7 +131,7 @@ function episodeRow(show, se, ep, next, levels, pass, isAhead, go) {
   // Only an episode the catalogue puts in the future is out of reach. One it knows nothing
   // about is the viewer's call, not ours: a catalogue with no date for something you watched
   // years ago is a gap in its records, not a claim about your evening.
-  const toCome = isUpcoming(ep.air);
+  const toCome = stillToCome(ep);
   const level = levels.get(k) || 0;
   const watched = level >= pass;          // watched on the pass in progress
   const seenBefore = level >= 1 && !watched;
