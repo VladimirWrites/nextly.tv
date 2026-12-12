@@ -19,7 +19,7 @@ import { markMovieNow, trackMovie, ensureMovie, untrackShow } from "./actions.js
 import { empty } from "./upnext.js";
 import * as cache from "../io/cache.js";
 import { movieCredits, similarMovies } from "../io/meta.js";
-import { castSection, stickyBar, watchTitle, skel, imdbChip } from "./show-parts.js";
+import { castSection, stickyBar, watchTitle, skel, imdbChip, overviewBlock, expandable } from "./show-parts.js";
 import { shelfScroller } from "./dom.js";
 import { shelfCard } from "./shelf.js";
 import { ratingSection } from "./rating.js";
@@ -101,7 +101,7 @@ export function renderMovie(root, key, { go, back, top, repaint }) {
           facts.length
             ? h("div.show-facts.sep-row", facts.map((f) => h("span.sep-item", { text: String(f) })))
             : null,
-          m.overview ? h("p.show-overview", { text: m.overview }) : null,
+          ...overviewBlock(key, m.overview),
         ]),
       ]),
     ]),
@@ -238,6 +238,8 @@ export function renderMovie(root, key, { go, back, top, repaint }) {
   );
 
   watchTitle(bar, root.querySelector(".show-name"));
+  // The blurb is clamped by the stylesheet; this is what unclamps it.
+  expandable(root, key);
   castBox.replaceChildren(castSection(m, go, movieCredits));
   fillSimilar(likeBox, m, go);
 }

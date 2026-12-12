@@ -187,13 +187,7 @@ export function header(show, m, go, hint) {
               ...(waiting ? [pendSkel("58px", "13px"), pendSkel("74px", "13px")] : []),
             ])
           : null,
-        overview ? h("p.show-overview", { class: view.isOn(`desc:${show.id}`) ? "is-open" : null, text: overview }) : null,
-        // Revealed after mount, and only where there is more text than three lines can hold.
-        overview ? h("button.more-link.show-more", {
-          type: "button",
-          hidden: true,
-          text: view.isOn(`desc:${show.id}`) ? "Less" : "More",
-        }) : null,
+        ...overviewBlock(show.id, overview),
         waiting && !overview
           ? h("div.show-overview.pending", { style: { display: "grid", gap: "7px" } }, [
               skel("100%", "13px"), skel("94%", "13px"), skel("61%", "13px"),
@@ -202,6 +196,23 @@ export function header(show, m, go, hint) {
       ]),
     ]),
   ]);
+}
+
+/* The summary and the control that opens it, as one pair.
+ *
+ * The clamp lives in the stylesheet, on every .show-overview there is, and the movie page is not
+ * built out of this hero — a film has no seasons, so it has a hero of its own. The blurb there
+ * was therefore held to three lines with nothing to press: same text, same clamp, no way past
+ * it. Both pages take the pair from here now, so neither can be given one without the other.
+ * Whatever renders it must call expandable() after mount. */
+export function overviewBlock(id, text) {
+  if (!text) return [];
+  const open = view.isOn(`desc:${id}`);
+  return [
+    h("p.show-overview", { class: open ? "is-open" : null, text }),
+    // Revealed after mount, and only where there is more text than three lines can hold.
+    h("button.more-link.show-more", { type: "button", hidden: true, text: open ? "Less" : "More" }),
+  ];
 }
 
 /* The summary is held to three lines and opened on request.
