@@ -69,10 +69,22 @@ export function makePaintQueue(paint, { wait = 120, settle = 300, timer = setTim
     },
 
     /* Up again, or cancelled — a cancelled press still ends the hold, or a drag that leaves the
-       window would freeze the screen until the next one. */
+       window would freeze the screen until the next one.
+
+       The hold ends here, but the redraw does not happen here.
+
+       A press becomes a click after the pointer comes up, not when it does: the browser sends
+       pointerup, and only then — in the same breath, but after it — the click. Redrawing inside
+       the pointerup handler therefore replaced the button in the gap between the two, and the
+       click was dispatched at a node that had just been taken out of the page. Nothing refused
+       the tap; there was simply nothing left to deliver it to, which is why a tab lit up under
+       the finger and then did nothing at all.
+
+       So the queue waits one more beat, long enough for the tap to have landed. It is the same
+       beat a redraw nobody asked for already waits, and nobody's loss. */
     release() {
       holding = false;
-      flush();
+      timer(flush, wait);
     },
 
     /* The screen moved. Re-armed by every scroll event, so a long flick is one hold rather

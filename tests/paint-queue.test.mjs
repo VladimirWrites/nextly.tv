@@ -45,7 +45,9 @@ test("nothing is drawn while a pointer is down", () => {
   assert.equal(painted, 0, "the button somebody is pressing must not be replaced");
 });
 
-test("the redraw arrives the moment they let go", () => {
+/* Not in the same breath as the press, though. The click comes after pointerup, so a redraw
+   taken inside the pointerup handler destroys the button the click is addressed to. */
+test("the redraw waits for the tap to have landed", () => {
   let painted = 0;
   const { timer, tick } = fake();
   const q = makePaintQueue(() => painted++, { timer });
@@ -53,7 +55,9 @@ test("the redraw arrives the moment they let go", () => {
   q.soon();
   tick();
   q.release();
-  assert.equal(painted, 1);
+  assert.equal(painted, 0, "the click has not been dispatched yet");
+  tick();
+  assert.equal(painted, 1, "and then the screen catches up");
 });
 
 /* A press that is cancelled — a drag off the window, a gesture the browser takes over — still
@@ -67,6 +71,7 @@ test("a cancelled press still releases the hold", () => {
   q.soon();
   tick();
   q.release();                       // pointercancel is wired to the same call
+  tick();                            // a beat later, once a tap would have landed
   assert.equal(painted, 1);
 });
 
@@ -86,6 +91,7 @@ test("a redraw held through a press is still only one redraw", () => {
   q.press();
   for (let i = 0; i < 12; i++) { q.soon(); tick(); }
   q.release();
+  tick();
   assert.equal(painted, 1);
 });
 
@@ -93,7 +99,7 @@ test("it goes back to normal after a press", () => {
   let painted = 0;
   const { timer, tick } = fake();
   const q = makePaintQueue(() => painted++, { timer });
-  q.press(); q.soon(); tick(); q.release();
+  q.press(); q.soon(); tick(); q.release(); tick();
   assert.equal(painted, 1);
   q.soon(); tick();
   assert.equal(painted, 2);
